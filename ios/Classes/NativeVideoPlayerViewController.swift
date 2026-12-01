@@ -145,6 +145,7 @@ extension NativeVideoPlayerViewController: NativeVideoPlayerApiDelegate {
             player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
         }
         player.play()
+        SwiftNativeVideoPlayerPlugin.onPlay?(player)
     }
     
     func pause() {
