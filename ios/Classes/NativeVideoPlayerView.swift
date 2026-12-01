@@ -4,6 +4,11 @@ import AVFoundation
 class NativeVideoPlayerView: UIView {
     private let playerLayer: AVPlayerLayer
 
+    var player: AVPlayer? {
+        get { playerLayer.player }
+        set { playerLayer.player = newValue }
+    }
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) - use init(frame:) instead")
     }

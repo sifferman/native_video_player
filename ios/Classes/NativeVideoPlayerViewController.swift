@@ -3,10 +3,13 @@ import Flutter
 import Foundation
 
 public class NativeVideoPlayerViewController: NSObject, FlutterPlatformView {
+    private static weak var keptPlayer: AVPlayer?
+    private static var keptSourcePath: String?
     private static var keptPlayerLoop: NSObjectProtocol?
 
     private let api: NativeVideoPlayerApi
-    private let player: AVPlayer
+    private var player: AVPlayer
+    private var sourcePath: String?
     private let playerView: NativeVideoPlayerView
     private var loop = false
     private var lastPosition: Int64 = -1
@@ -48,6 +51,8 @@ public class NativeVideoPlayerViewController: NSObject, FlutterPlatformView {
             player.replaceCurrentItem(with: nil)
             return
         }
+        Self.keptPlayer = player
+        Self.keptSourcePath = sourcePath
         Self.stopLoopingKeptPlayer()
         if loop {
             Self.keptPlayerLoop = NotificationCenter.default.addObserver(
@@ -71,6 +76,12 @@ extension NativeVideoPlayerViewController: NativeVideoPlayerApiDelegate {
     func loadVideoSource(videoSource: VideoSource) {
         let isUrl = videoSource.type == .network
         let sourcePath = videoSource.path
+        self.sourcePath = sourcePath
+        if let keptPlayer = Self.keptPlayer, Self.keptSourcePath == sourcePath,
+           let keptItem = keptPlayer.currentItem {
+            resume(keptPlayer, playing: keptItem)
+            return
+        }
         guard let uri = isUrl ? URL(string: sourcePath) : URL(fileURLWithPath: sourcePath) else { return }
 
         let videoAsset: AVAsset
@@ -87,16 +98,32 @@ extension NativeVideoPlayerViewController: NativeVideoPlayerApiDelegate {
         let playerItem = AVPlayerItem(asset: videoAsset)
         removeOnVideoCompletedObserver()
         player.replaceCurrentItem(with: playerItem)
-        addOnVideoCompletedObserver()
-        timeControlObserver = addTimeControlObserver(currentItem: playerItem)
-        api.onPlaybackReady()
-        addPeriodicTimeObserver()
+        observePlayback(of: playerItem)
+    }
+
+    private func resume(_ keptPlayer: AVPlayer, playing keptItem: AVPlayerItem) {
+        Self.stopLoopingKeptPlayer()
+        player.removeObserver(self, forKeyPath: "status")
+        removeOnVideoCompletedObserver()
+        removePeriodicTimeObserver()
+        player = keptPlayer
+        playerView.player = keptPlayer
+        player.addObserver(self, forKeyPath: "status", context: nil)
+        Self.keptPlayer = nil
+        observePlayback(of: keptItem)
     }
 
     private static func stopLoopingKeptPlayer() {
         guard let keptPlayerLoop else { return }
         NotificationCenter.default.removeObserver(keptPlayerLoop)
         self.keptPlayerLoop = nil
+    }
+
+    private func observePlayback(of playerItem: AVPlayerItem) {
+        addOnVideoCompletedObserver()
+        timeControlObserver = addTimeControlObserver(currentItem: playerItem)
+        api.onPlaybackReady()
+        addPeriodicTimeObserver()
     }
 
     func getVideoInfo(completion: @escaping (VideoInfo) -> Void) {
