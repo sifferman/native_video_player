@@ -3,6 +3,8 @@ import Flutter
 import Foundation
 
 public class NativeVideoPlayerViewController: NSObject, FlutterPlatformView {
+    private static var keptPlayerLoop: NSObjectProtocol?
+
     private let api: NativeVideoPlayerApi
     private let player: AVPlayer
     private let playerView: NativeVideoPlayerView
@@ -42,7 +44,21 @@ public class NativeVideoPlayerViewController: NSObject, FlutterPlatformView {
         removeOnVideoCompletedObserver()
         removePeriodicTimeObserver()
 
-        player.replaceCurrentItem(with: nil)
+        guard SwiftNativeVideoPlayerPlugin.keepsPlayingAfterClose?(player) == true else {
+            player.replaceCurrentItem(with: nil)
+            return
+        }
+        Self.stopLoopingKeptPlayer()
+        if loop {
+            Self.keptPlayerLoop = NotificationCenter.default.addObserver(
+                forName: .AVPlayerItemDidPlayToEndTime,
+                object: player.currentItem,
+                queue: .main
+            ) { [weak player] _ in
+                player?.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+                player?.play()
+            }
+        }
     }
     
     public func view() -> UIView {
@@ -75,6 +91,12 @@ extension NativeVideoPlayerViewController: NativeVideoPlayerApiDelegate {
         timeControlObserver = addTimeControlObserver(currentItem: playerItem)
         api.onPlaybackReady()
         addPeriodicTimeObserver()
+    }
+
+    private static func stopLoopingKeptPlayer() {
+        guard let keptPlayerLoop else { return }
+        NotificationCenter.default.removeObserver(keptPlayerLoop)
+        self.keptPlayerLoop = nil
     }
 
     func getVideoInfo(completion: @escaping (VideoInfo) -> Void) {
